@@ -25,108 +25,93 @@
 <main class="wrap">
   <section class="hero post-hero" style="padding-bottom: 8px;">
     <h1>Making RICON map-ready</h1>
-    <p><em>September 2026</em></p>
+    <p><em> 25 September 2026</em></p>
 <section>  
  <p>
-In 2020 I published <a href="https://www.nature.com/articles/s41597-020-00660-6" target="_blank" rel="noopener noreferrer">RICON</a>:
-a graph of real, routed connectivity between dams
-and streamgages, built for the Colorado River Basin and later extended
-across the full contiguous US. It answers a specific, unglamorous question —
-which downstream gauge or reservoir is actually hydrologically connected to,
-and affected by, conditions at any given upstream node — using actual flow
-routing and dam operations rather than statistical similarity between
-catchments. For six years it has lived as a set of CSVs: a dam table, a
-gauge table, and an edge list of routed distances between them.
+In 2020 I published <a href="https://www.nature.com/articles/s41597-020-00660-6" target="_blank" rel="noopener noreferrer">RICON</a>, 
+a graph of how dams and streamgages are connected by rivers. I built it for the Colorado River Basin and later extended it across the contiguous US. It answers one question: which downstream gauge or reservoir is connected, through the river network, to a given upstream dam or gauge? The connections come from the flow directions in the national hydrography dataset (NHDPlusV2), not from statistical similarity between catchments. Until now, RICON has been a set of CSV files: dams, gauges, and an edge list with the river distance between each connected pair.
 </p>
-
+<div id="why-revisit-it-now" class="section level3">
+<h3>Why revisit it now</h3>
 <p>
-That's worth revisiting now for two reasons. Back in June, Google
-open-sourced <a href="https://github.com/google-research/flood-forecasting" target="_blank" rel="noopener noreferrer">OpenHydroNet</a>,
-the framework behind Flood Hub — a heavily
-modified fork of NeuralHydrology that ships the two model architectures
-running operationally there (a Mean Embedding Forecast LSTM and, before it,
-a State Handoff Forecast LSTM), trained on the community Caravan dataset.
-It's the same model family behind the
-<a href="https://www.nature.com/articles/s41586-024-07145-1" target="_blank" rel="noopener noreferrer">2024 Nature paper</a>
-showing a single, globally trained network can forecast floods in basins
-that have never had a gauge at all. There's now a real, open codebase to
-think about RICON alongside, not just a paper.
-</p>
+In June, Google <a href="https://research.google/blog/the-next-chapter-in-flood-resilience-open-sourcing-googles-hydrology-framework/" target="_blank" rel="noopener noreferrer">open-sourced</a>  <a href="https://github.com/google-research/flood-forecasting" target="_blank" rel="noopener noreferrer">OpenHydroNet</a>,
+the modeling framework behind Flood Hub. It builds on <a href="https://github.com/neuralhydrology/neuralhydrology" target="_blank" rel="noopener noreferrer>open-sourced">NeuralHydrology</a>,
+an open-source library for machine-learning hydrology, and includes
+Flood Hub’s current and previous forecasting models. Both are LSTMs,
+neural networks designed for time series. The framework is set up to
+train on <a href="https://www.nature.com/articles/s41597-023-01975-w" target="_blank" rel="noopener noreferrer">Caravan</a>
+(Kratzert et al., 2023), a global dataset of streamflow records and
+catchment attributes. The earlier model is the one behind the <a href="https://www.nature.com/articles/s41586-024-07145-1" target="_blank" rel="noopener noreferrer">2024 Nature
+paper</a> showing that one globally trained model can forecast floods in
+basins that have never had a gauge.</p>
+<p>There’s also an open question about whether river connections help
+these models. Most flood models, Flood Hub’s included, treat each gauge
+on its own. Graph neural networks can instead pass information between
+gauges along the river network. <a href="https://arxiv.org/abs/2405.19836" target="_blank" rel="noopener noreferrer">Kirschstein and Sun (2024)</a>
+tested this on LamaH-CE (<a href="https://essd.copernicus.org/articles/13/4529/2021/" target="_blank" rel="noopener noreferrer">Klingler et
+al., 2021</a>), a public dataset of about 860 gauges in Austria and the
+upper Danube. Adding the river network didn’t improve the forecasts. <a href="https://www.nature.com/articles/s44304-025-00083-6" target="_blank" rel="noopener noreferrer">Wang et
+al. (2025)</a>, using the same dataset, traced this kind of result to
+“over-squashing.” Like a message passed down a long line of people,
+information from far upstream gets diluted as it moves one link at a
+time and merges at each confluence. When they added direct links between
+every pair of gauges connected by flow, their 24-hour forecasts were as
+accurate as a standard LSTM’s 14-hour forecasts: about ten hours of
+extra warning. So river structure helps when the graph is designed
+around a specific problem, not simply because it’s physically real.</p>
+<p>Neither study’s graph includes dams. In RICON, dams are nodes in
+their own right, the points where operations change downstream flow. I
+think that layer is missing from the discussion.</p>
 
-<p>
-Second, there's a live disagreement in the literature about whether river
-network topology actually helps these models.
-<a href="https://www.nature.com/articles/s44304-025-00083-6" target="_blank" rel="noopener noreferrer">Wang et al.</a>
-(published in <em>npj Natural Hazards</em>, 2025) showed a reachability-based graph
-transformation — one built specifically to counteract "over-squashing," the
-tendency of sparse, tree-like river graphs to bury long-range dependencies —
-got the same accuracy at 24 hours that a topology-free baseline only reached
-at hour 14, roughly a 71% effective extension of warning time.
-<a href="https://arxiv.org/abs/2405.19836" target="_blank" rel="noopener noreferrer">Kirschstein and Sun</a>,
-working independently, found the opposite: their models' learned
-edge weights showed no correlation with actual river topology at all, and
-gained nothing from it. Read together, the honest takeaway isn't "topology
-helps" — it's that topology helps when the graph is built to solve a
-specific, identified problem, not just added because it's physically real.
-RICON's graph is exactly that kind of specific — though the comparison is
-worth being precise about. Wang et al.'s and Kirschstein and Sun's graphs
-are already built from real river-network topology, not statistical
-catchment similarity; what neither tests is engineered infrastructure.
-RICON's dams are first-class nodes with their own operational effect on
-downstream flow, not just points along a channel — a layer neither paper's
-graph construction includes.
-</p>
-
+</div>
+<div id="what-i-built" class="section level3">
+<h3>What I built</h3>
+  
 <figure>
   <img src="../images/pipeline_diagram.png"
        alt="Diagram showing RICON's pipeline: create_network() and find_distance() in R produce EdgeList.csv, which a pure-Python layer converts into shapefiles and a GeoPackage">
   <figcaption>The two halves of RICON: the R connectivity algorithm, and the Python layer that turns its output into GIS layers.</figcaption>
 </figure>
-
 <p>
-Which is what made the CSVs feel like unfinished business. This year I
-built a conversion layer that turns RICON's raw output — 1,344 dams, 1,656
-gauges, 3,092 routed edges for the Colorado River Basin alone — into actual
-shapefiles and a GeoPackage that QGIS, ArcGIS, or any GIS tool can load
-directly. It's pure Python with no GDAL or geopandas dependency: shapefiles
-cap attribute column names at 10 characters, so the consolidated GeoPackage
-(built directly over SQLite, with the right <code>application_id</code>
-PRAGMA so QGIS and ArcGIS actually recognize it) is the more useful target,
-and reading the 426MB NHD flowline shapefile that RICON's edges route
-across required streaming rather than loading it whole.
-</p>
+<p>This year I wrote a conversion layer that turns RICON’s output for
+the Colorado River Basin (1,344 dams, 1,656 gauges, 3,092 edges) into
+shapefiles and a GeoPackage that QGIS, ArcGIS or any GIS tool can open.
+It’s pure Python, with no GDAL or geopandas dependency. The GeoPackage
+is the main output, because shapefiles cut column names to 10
+characters. It’s written directly with SQLite, with the
+<code>application_id</code> set so GIS software recognizes it. The 426
+MB NHD flowline attribute table is streamed rather than loaded into
+memory.</p>
 
+ <p> The latest version of the codes is <a href="https://github.com/SMukhopCE/River-and-Infrastructure-Connectivity-Network-toolkit" target="_blank" rel="noopener noreferrer">here</a>.</p>
+ 
+  
 <figure>
   <img src="../images/before_after.png"
        alt="Side-by-side: raw EdgeList.csv rows next to the same rows rendered as a map, showing the routed path from Glen Canyon Dam to Hoover Dam">
-  <figcaption>The same ten rows of EdgeList.csv, rendered: Glen Canyon Dam to Hoover Dam, 592.9&nbsp;km over 10 routed edges — the exact distance the original paper validated.</figcaption>
+  <figcaption>The same ten rows of EdgeList.csv, rendered: Glen Canyon Dam to Hoover Dam, 592.9&nbsp;km over 10 routed edges along the Colorado River mainstem.</figcaption>
 </figure>
-
-<p>
-That number is a nice check on its own: it's the same Glen Canyon–to–Hoover
-distance the 2020 paper reported, reproduced independently from the raw
-edge list. Here's what the full basin looks like once it's actually a
-graph you can see, rather than 3,092 rows in a spreadsheet:
-</p>
+<p>As a first check, the Glen Canyon Dam to Hoover Dam distance came out at 592.9 km, the same value the 2020 paper reported.</p>
 
 <figure>
   <img src="../images/ricon_connectivity.gif"
        alt="Animated map building up RICON's connectivity graph across the Colorado River Basin, then highlighting the validated Glen Canyon to Hoover Dam path">
-  <figcaption>Dams and gauges are real infrastructure, not sampling points — and the edges between them are actual routed distances, not inferred adjacency.</figcaption>
+  <figcaption>Dams and gauges are real infrastructure, and each edge follows the river network between them.</figcaption>
 </figure>
 
-<p>
-I don't have this fully worked out yet — whether an engineered connectivity
-graph like RICON's is the kind of structure that would move the needle in a
-topology-aware forecasting model, or where dam-regulated reaches in
-particular might be the place a catchment-similarity model is most likely
-to miss something. But the data is finally in a shape where that's a
-question someone could actually test, instead of one that stays stuck at
-the level of a paper citation.
-</p>
+<div id="whats-next" class="section level3">
+<h3>What’s next</h3>
+<p>I don’t know yet whether a graph with dams in it would improve a
+topology-aware forecasting model, or whether dam-regulated rivers are
+where catchment-similarity models miss the most. But the data can now be
+used to test that.</p>
+<p>One path along the mainstem doesn’t check 3,092 edges, though. If a
+graph is going to feed a model, it should be checked like a model. The
+next post covers how I checked the rest. [Coming soon...]</p>
+<hr />
 
-
-    <p><a class="back-link" href="../index.html">← Back to notes</a></p>
+  
+<p><a class="back-link" href="../index.html">← Back to notes</a></p>
   </section>
 </main>
 
