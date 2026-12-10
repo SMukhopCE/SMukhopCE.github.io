@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checking RICON — Sudarshana Mukhopadhyay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css">
+<style>
+  /* Only for this post's results table */
+  table.results { border-collapse: collapse; margin: 1em 0; font-size: 0.95em; }
+  table.results th, table.results td { padding: 6px 12px; border-bottom: 1px solid #ddd; text-align: left; }
+  table.results th { font-weight: 600; }
+  figure img { max-width: 100%; height: auto; }
+</style>
+</head>
+<body>
+
+<header class="site">
+  <nav>
+    <a class="wordmark" href="../index.html">Sudarshana Mukhopadhyay</a>
+    <ul>
+      <li><a href="../index.html">Home</a></li>
+      <li><a href="../cv.html">CV</a></li>
+      <li><a href="../research.html">Research</a></li>
+      <li><a href="../software.html">Software</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main class="wrap">
+  <section class="hero post-hero" style="padding-bottom: 8px;">
+    <h1>Checking RICON</h1>
+    <p><em>RICON, part 2 · 9 December 2026</em></p>
+  </section>
+
+  <section>
+<p>In the <a href="making-ricon-map-ready.html">last post</a> I turned RICON into GIS layers. Besides the localized validation checks from the 2020 paper, this time I wanted to test the RICON GIS layers at watershed scale. After all, if a graph is going to feed a forecasting model, it should be checked like a model.</p>
+
+<p>So I checked all of it: the connections, the gauges, the dams. Based on the validation checks, I released a new version of the dataset for the Colorado River Basin, RICON v2, this week. I also updated the GitHub repo.</p>
+
+<div id="how-others-check" class="section level3">
+<h3>How others check river-network datasets</h3>
+<p>I picked three broad questions that past studies have used to validate river-network and dam datasets:</p>
+<ul>
+  <li><strong>Do the channels match ground reality?</strong> Compare with satellite-mapped channels or an independent map (<a href="https://doi.org/10.1029/2019WR024873" target="_blank" rel="noopener noreferrer">Yamazaki et al., 2019</a>; <a href="https://doi.org/10.1080/15230406.2015.1060869" target="_blank" rel="noopener noreferrer">Stanislawski et al., 2015</a>).</li>
+  <li><strong>Does each edge point to the next node downstream?</strong> Check flow directions and where rivers split (<a href="https://doi.org/10.5194/esurf-8-87-2020" target="_blank" rel="noopener noreferrer">Schwenk et al., 2020</a>; <a href="https://doi.org/10.1029/2024WR038308" target="_blank" rel="noopener noreferrer">Wortmann et al., 2025</a>).</li>
+  <li><strong>Are dams and gauges on the right reach?</strong> Compare drainage area with reported values, and dam locations with satellite imagery (<a href="https://doi.org/10.5194/essd-10-765-2018" target="_blank" rel="noopener noreferrer">Do et al., 2018</a>; <a href="https://doi.org/10.5194/essd-15-5617-2023" target="_blank" rel="noopener noreferrer">Burek &amp; Smilovic, 2023</a>; <a href="https://doi.org/10.1038/s41597-024-03752-9" target="_blank" rel="noopener noreferrer">Lehner et al., 2024</a>).</li>
+</ul>
+<p>I ran all three on the Colorado basin graph.</p>
+</div>
+
+<div id="connections" class="section level3">
+<h3>The connections: right on the main channels, thin where rivers split</h3>
+<p>RICON is built from NHDPlusV2, the US river dataset that records which stretch of river flows into which. Checked against it, 99.1% of the published edges link a dam or gauge to the next one downstream. Nothing flows in a loop, and RICON has 99.8% of the expected main-channel connections.</p>
+
+<figure>
+  <img src="../images/fig_network_map.png"
+       alt="Map of RICON v2 in the Colorado River Basin: dams and gauges on NHDPlusV2 rivers, with main-channel and side-channel edges">
+  <figcaption>RICON v2 in the Colorado River Basin: 1,340 dams and 1,656 gauges on NHDPlusV2 rivers (stream order 3 and up), joined by 2,941 main-channel and 214 side-channel edges. Edges are drawn as straight lines between connected nodes; their lengths are measured along the river.</figcaption>
+</figure>
+
+<p>The gap is where a river splits. Some dams and gauges are reachable only through the side branch, and RICON had about half of those connections (116 of 227). For example, a gauge on a side channel of the North Fork White River in Arizona wasn't connected to the dam upstream, although water from that dam passes it.</p>
+
+<p>Two smaller problems turned up too:</p>
+<ul>
+  <li><strong>14 edges started on disconnected fragments</strong> of the river dataset, so their flow path can't be confirmed. Of the five I checked on imagery, four didn't look connected.</li>
+  <li><strong>16 edges skipped a node</strong>, linking a dam or gauge past the next one downstream. The same connection already existed through the chain, so they only added duplicate paths.</li>
+</ul>
+
+<p>I also reviewed 50 edges in QGIS against satellite imagery: 25 at random and 25 flagged by the automated checks. My call matched the automated result for 47 of the 50. One of the misses was the side-channel gap above, which only became obvious on the map. The review also found a dam in urban Phoenix, West Park, that isn't visible on the imagery.</p>
+
+<figure>
+  <img src="../images/fig_side_channel.png"
+       alt="Map of the North Fork White River in Arizona on an OpenStreetMap basemap: Big Bear Dam upstream, gauge 09492000 on a side channel near Whiteriver, and gauge 09493500 on the White River at Fort Apache, with a legend">
+  <figcaption>The North Fork White River in Arizona. Water from Big Bear Dam flows down the North Fork (dark line) and past gauge 09492000 on a 3.4 km side channel near Whiteriver (green; see the inset). The 2020 graph linked the dam only to the White River gauge at Fort Apache (09493500). Version 2 also links it to the side-channel gauge.</figcaption>
+</figure>
+</div>
+
+<div id="side-channels" class="section level3">
+<h3>Side channels, one by one</h3>
+<p>I didn't add the missing side-channel connections automatically. A script built a review package for all 111, and I looked at each one on satellite imagery: is the side channel real, and does water from the upstream node actually reach the downstream one? I approved 94 in the first pass, skipped 16 and sent one dam back to be moved to the main channel.</p>
+
+<p>Two later steps changed the list:</p>
+<ul>
+  <li><strong>Routes through several side channels.</strong> Seven connections need two to five side channels in a row. I reviewed those separately and added them.</li>
+  <li><strong>Moving gauges and dams changes the side channels.</strong> After the gauge and dam fixes below, three approved connections were no longer separate routes, and two new ones appeared. I checked both new ones on imagery and added them.</li>
+</ul>
+
+<p>Version 2 has <strong>214 side-channel edges</strong>: 207 of the 223 connections expected on its nodes (the other 16 weren't approved), plus the 7 that need several side channels. Each is labelled as a side-channel edge and measured along its own side channel.</p>
+
+<p>One more gap showed up along the way. On rivers whose top reach starts at a split, the code skipped some nodes, so 7 of them had lost their main-channel edge. That is fixed, and version 2 has every expected main-channel connection.</p>
+
+<p>Although RICON is built on static river network data, the new scripts and the comparisons with satellite imagery can also be useful for tracking morphological shifts in rivers.</p>
+</div>
+
+<div id="gauges" class="section level3">
+<h3>Gauges: does the drainage area add up?</h3>
+<p>Every USGS gauge has a published drainage area. If RICON puts a gauge on the right stretch of river, the area NHDPlusV2 accumulates at that point should match. For 82.3% of the 1,518 gauges with a published area, it matched within 10%.</p>
+
+<p>I flagged 111 gauges: a large area mismatch, a better-matching reach nearby, a spot on a side channel, or a different branch in the USGS SWIM gauge index (<a href="https://doi.org/10.5066/P9J5CK2Y" target="_blank" rel="noopener noreferrer">Hayes et al., 2021</a>). I delineated each one with the USGS NLDI service, at RICON's point and at the USGS location, ran 101 of them through USGS StreamStats, and looked at every flagged gauge on a map.</p>
+
+<p>Some errors were plain once you looked:</p>
+<ul>
+  <li><strong>Gila River at Virden</strong> had a longitude exactly one degree off in the 2020 inputs, so it was snapped about 93 km from the real site.</li>
+  <li><strong>Colorado River at Hite</strong> sat on a flowline draining 746 km². The gauge measures the Colorado, which drains about 198,000 km² there.</li>
+  <li>Several gauges on small creeks sat on the main river just below the confluence, or the other way round.</li>
+</ul>
+
+<figure>
+  <img src="../images/fig_resnap_hite.png"
+       alt="Before and after map of USGS gauge 09335000, Colorado River at Hite, on an OpenStreetMap basemap: the 2020 node on an unnamed channel and the version 2 node on the Colorado River">
+  <figcaption>Colorado River at Hite (USGS 09335000). In 2020 the gauge was snapped to an unnamed channel draining 746 km² (dashed). Version 2 moves it to the Colorado River flowline, about 1.6 km away at the head of Lake Powell.</figcaption>
+</figure>
+
+<p>I moved 39 gauges to another flowline, at their current USGS coordinates, and kept 72. For the 39, the median drainage-area error fell from 91% to 1%. Across all gauges, the share within 10% rose from 82.3% to 84.0%, and agreement with the SWIM index on the exact flowline went from 96.0% to 96.7%.</p>
+
+<p>Most of the mismatches that remain aren't placement errors. They're closed or flat basins, urban washes and tiny tributaries, where USGS and NHDPlusV2 define the area differently. StreamStats agreed with NHDPlusV2 for several of them, and in a few cases the USGS published area looks like the outlier.</p>
+</div>
+
+<div id="dams" class="section level3">
+<h3>Dams: a sample, checked on imagery</h3>
+<p>Gauges come with a published drainage area to check against. Most dams don't, so I checked them on satellite imagery instead. Checking all 1,343 by eye wasn't practical, so I drew a sample of 120: the 20 largest by storage, which hold 94% of RICON's storage, plus 100 others, stratified by size and by how far each dam had been snapped to reach a flowline. For each one: is there a dam at RICON's point, and is it on the dam's own channel?</p>
+
+<table class="results">
+  <thead>
+    <tr><th></th><th>By count (95% CI)</th><th>By storage (95% CI)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>A dam is visible at RICON's point</td><td>98.1% (92.7 to 99.5)</td><td>93.3% (92.3 to 94.2)</td></tr>
+    <tr><td>Snapped to the dam's own channel</td><td>88.5% (80.2 to 93.6)</td><td>92.8% (91.8 to 93.8)</td></tr>
+  </tbody>
+</table>
+
+<p>The largest miss was Painted Rock Dam, which holds 4.8 million acre-feet. It was snapped to a small wash draining under 6 km², about 1.5 km from the Gila River. Some others were off because the 2020 coordinates were coarse: Battlement No 2 and No 3 both sat at 39.3333, -108.0.</p>
+
+<figure>
+  <img src="../images/fig_resnap_painted_rock.png"
+       alt="Before and after map of Painted Rock Dam on an OpenStreetMap basemap: the 2020 node on a small wash and the version 2 node on the Gila River at the NID location">
+  <figcaption>Painted Rock Dam. In 2020 the dam was snapped to a small wash (dashed) from coarse coordinates. Version 2 moves it to the Gila River at the current National Inventory of Dams location, about 1.5 km away.</figcaption>
+</figure>
+
+<p>Comparing with the current National Inventory of Dams turned up a surprise. In Utah, 190 of 209 dams are 100 m to 1 km from their 2020 position, mostly to the north. The Global Dam Tracker (<a href="https://doi.org/10.1038/s41597-023-02008-2" target="_blank" rel="noopener noreferrer">Zhang &amp; Gu, 2023</a>) covers 65 of those dams and sits a median 12 m from their 2020 points (214 m from today's inventory), so the shift is in today's inventory, not in RICON.</p>
+
+<p>The fixes: 14 dams moved to their current inventory location, 4 removed (including West Park and a record that now points outside the basin), and 11 flagged in a new QA_FLAG column. Ten of the flagged dams stay where they are, for example where no NHDPlusV2 flowline runs through the dam. By the sample estimate, about 11% of the dams outside the sample (7% by storage) are still on the wrong channel. That is listed as a known limitation.</p>
+</div>
+
+<div id="whats-in-version-2" class="section level3">
+<h3>What's in version 2</h3>
+<p>The Colorado River Basin graph now has 2,996 nodes (1,340 dams and 1,656 gauges) and 3,155 edges: 2,941 along the main channel and 214 through side channels. Compared with the published version:</p>
+<ul>
+  <li>214 side-channel edges, each labelled and measured along its side channel;</li>
+  <li>7 main-channel edges added on rivers that start at a split;</li>
+  <li>30 edges removed: the 16 that skipped a node and the 14 on disconnected fragments;</li>
+  <li>39 gauges and 14 dams moved, 4 dams removed, and 11 dams flagged;</li>
+  <li>a file listing every node that moved or was removed, and why;</li>
+  <li>the GIS layers from the last post, as a GeoPackage and as shapefiles.</li>
+</ul>
+
+<p>Nothing flows in a loop, no edge skips a node, and Glen Canyon to Hoover is still 592.9 km. Before uploading, I ran the checks again on the files exactly as published. If you used edge lengths from an earlier version, please read the release notes.</p>
+
+<ul>
+  <li>Code: <a href="https://github.com/SMukhopCE/River-and-Infrastructure-Connectivity-Network-toolkit/releases/tag/v2.0.0" target="_blank" rel="noopener noreferrer">RICON toolkit v2.0.0</a> on GitHub, archived on <a href="https://doi.org/10.5281/zenodo.24844468" target="_blank" rel="noopener noreferrer">Zenodo</a>, with the validation scripts in its <code>validation/</code> folder</li>
+  <li>Data: <a href="https://doi.org/10.6084/m9.figshare.11849157.v7" target="_blank" rel="noopener noreferrer">RICON for the Colorado River Basin, version 7</a> on Figshare</li>
+</ul>
+
+<p>The contiguous US version is being re-run with the new code and will follow.</p>
+
+<p>A graph can be right almost everywhere on the main channels and still miss half the connections where a river splits. You only find that by checking it as carefully as a model. With this version checked, the forecasting question from the last post can be tested on a graph worth trusting. That's the next post.</p>
+</div>
+
+<hr />
+<p><a class="back-link" href="../index.html">← Back to notes</a></p>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <div>Sudarshana Mukhopadhyay</div>
+    <div class="socials">
+      <a href="https://twitter.com/SudarshanaCE">Twitter</a>
+      <a href="https://www.linkedin.com/in/suda0406/">LinkedIn</a>
+      <a href="https://orcid.org/0000-0002-3567-4801">ORCID</a>
+      <a href="mailto:sumukhopadhyay@ucsd.edu">Email</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
